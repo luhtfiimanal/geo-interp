@@ -1,0 +1,22 @@
+[package]
+name = "geo-interp"
+version = "0.1.0"
+edition = "2024"
+authors = ["Luthfi Imanal Satrya <luthfi.imanal.satrya@gmail.com>"]
+license = "MIT"
+description = "Georeferenced bilinear interpolation"
+homepage = "https://github.com/luhtfiimanal/geo-interp"
+repository = "https://github.com/luhtfiimanal/geo-interp"
+keywords = ["ndarray", "interpolation", "performance"]
+
+[dependencies]
+ndarray = { version = "0.16.1", features = ["std"] }
+thiserror = "2"
+
+[dev-dependencies]
+approx = "0.5"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
