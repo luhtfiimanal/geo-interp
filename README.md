@@ -22,9 +22,15 @@ Scientific computing often requires interpolating georeferenced data (satellite 
 - **Smart Fallback**: Seamlessly falls back to binary search for non-uniform grids
 - **Zero Configuration**: Works optimally out of the box
 
+### 🌊 Smooth Coastline Handling (NEW in v0.2.0)
+- **Partial Bilinear Interpolation**: Handles NaN values gracefully at coastlines
+- **No Blocky Artifacts**: Smooth transitions between ocean and land
+- **Minimal Overhead**: Only 6.4% slower than strict mode
+- **Default Behavior**: Automatically enabled for better visualization
+
 ### ✨ Core Features
 - **Rectilinear Grid Support**: Handles lon/lat grids where coordinates vary along one axis
-- **NaN Handling**: Out-of-bounds queries return `NaN` (no panics)
+- **Flexible NaN Handling**: Choose between strict (fast) or partial (smooth) modes
 - **Type Safety**: Compile-time guarantees via Rust's type system
 - **ndarray Integration**: Works seamlessly with the ndarray ecosystem
 
@@ -38,14 +44,25 @@ Scientific computing often requires interpolating georeferenced data (satellite 
 
 | Method | Time | Throughput | Notes |
 |--------|------|------------|-------|
-| **Uniform Grid (1-pass)** | **1.47 ms** | **~680 tiles/sec/core** | ✅ Recommended |
-| Binary Search (1-pass) | 3.10 ms | ~320 tiles/sec/core | Non-uniform grids |
+| **Uniform Grid (internal)** | **1.52 ms** | **~660 tiles/sec/core** | Fastest |
+| Binary Search (internal) | 3.10 ms | ~320 tiles/sec/core | Non-uniform grids |
+| **Partial Bilinear (default)** | **4.87 ms** | **~205 tiles/sec/core** | ✅ Recommended |
+| Strict NaN handling | 4.58 ms | ~218 tiles/sec/core | Blocky edges |
 
 ### 🧪 Real-World Impact
 - **2× faster** than binary search for uniform grids
-- **Sub-2ms latency** enables real-time tile serving
+- **Sub-5ms latency** with smooth coastlines
+- **6.4% overhead** for partial bilinear (worth it!)
 - **LLVM auto-vectorization** optimizes the interpolation loop
 - **Cache-friendly**: Single-pass design maximizes data locality
+
+### 🌊 Coastline Comparison
+
+![Coastline Comparison](docs/images/coastline_partial.png)
+
+**Left**: Strict mode (blocky) | **Right**: Partial bilinear (smooth)
+
+See `examples/coastline_demo.rs` for full visualization.
 
 ## 🚀 Quick Start
 
@@ -88,7 +105,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ### Production-Ready Example
 
 ```rust
-use geo_interp::{bilinear_interpolate_georef, infer_rectilinear_grid};
+use geo_interp::{
+    bilinear_interpolate_georef, 
+    bilinear_interpolate_georef_with_nan_handling,
+    infer_rectilinear_grid,
+    NanHandling
+};
 use ndarray::Array2;
 
 // Load your real data
@@ -108,17 +130,24 @@ let (tile_lon, tile_lat) = generate_query_meshgrid(
     256, 256       // standard tile size
 );
 
-// Interpolate (< 2ms for typical grids!)
+// Default: Smooth coastlines (PartialBilinear)
 let tile_data = bilinear_interpolate_georef(
     &field,
     &lon_grid,
     &lat_grid,
     &tile_lon,
-    &tile_lat
+    &tile_lat,
 )?;
 
-// tile_data is ready for rendering/serving
-Ok(())
+// Or explicit control for maximum speed
+let tile_data_fast = bilinear_interpolate_georef_with_nan_handling(
+    &field,
+    &lon_grid,
+    &lat_grid,
+    &tile_lon,
+    &tile_lat,
+    NanHandling::Strict,  // 6% faster, blocky edges
+)?;
 ```
 
 ## 🏗️ Architecture

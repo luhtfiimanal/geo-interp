@@ -3,7 +3,7 @@ use std::time::Instant;
 use ndarray::{Array1, Array2, Zip};
 use geo_interp::{
     RectilinearGrid, generate_field, generate_lon_lat_grid, generate_query_meshgrid,
-    infer_rectilinear_grid,
+    infer_rectilinear_grid, bilinear_interpolate_georef_with_nan_handling, NanHandling,
 };
 
 #[derive(Clone, Copy)]
@@ -277,13 +277,45 @@ fn main() {
         benchmark_once(|| interp_zip_uniform_2pass(&field, &rect, &query_lon, &query_lat));
     println!("  2-pass: {:?}", time_uni_2pass);
 
+    println!("\n--- NaN Handling (Production API) ---");
+    
+    println!("Running Strict NaN handling...");
+    let (result_strict, time_strict) = benchmark_once(|| {
+        bilinear_interpolate_georef_with_nan_handling(
+            &field,
+            &lon_grid,
+            &lat_grid,
+            &query_lon,
+            &query_lat,
+            NanHandling::Strict,
+        )
+        .unwrap()
+    });
+    println!("  Strict: {:?}", time_strict);
+
+    println!("Running Partial Bilinear (default)...");
+    let (result_partial, time_partial) = benchmark_once(|| {
+        bilinear_interpolate_georef_with_nan_handling(
+            &field,
+            &lon_grid,
+            &lat_grid,
+            &query_lon,
+            &query_lat,
+            NanHandling::PartialBilinear,
+        )
+        .unwrap()
+    });
+    println!("  Partial: {:?}", time_partial);
+
     println!("\n--- Accuracy Check ---");
     let diff_1 = max_abs_diff(&result_bin_1pass, &result_bin_2pass);
     let diff_2 = max_abs_diff(&result_uni_1pass, &result_uni_2pass);
     let diff_3 = max_abs_diff(&result_bin_1pass, &result_uni_1pass);
+    let diff_4 = max_abs_diff(&result_strict, &result_partial);
     println!("  Binary 1-pass vs 2-pass: {:.3e}", diff_1);
     println!("  Uniform 1-pass vs 2-pass: {:.3e}", diff_2);
     println!("  Binary vs Uniform: {:.3e}", diff_3);
+    println!("  Strict vs Partial: {:.3e}", diff_4);
 
     println!("\n=== SUMMARY ===");
     println!("Binary search:");
@@ -292,4 +324,15 @@ fn main() {
     println!("Uniform grid:");
     println!("  1-pass: {:?}", time_uni_1pass);
     println!("  2-pass: {:?}", time_uni_2pass);
+    println!("NaN handling (production):");
+    println!("  Strict:  {:?}", time_strict);
+    println!("  Partial: {:?} (default)", time_partial);
+    
+    let overhead = if time_partial > time_strict {
+        let pct = ((time_partial.as_nanos() as f64 / time_strict.as_nanos() as f64) - 1.0) * 100.0;
+        format!("+{:.1}% overhead", pct)
+    } else {
+        "No overhead".to_string()
+    };
+    println!("  Partial overhead: {}", overhead);
 }
